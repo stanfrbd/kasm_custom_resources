@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -xe
 
+# Add icon
+if [ -f /dockerstartup/install/ubuntu/install/firefox/firefox.desktop ]; then
+  mv /dockerstartup/install/ubuntu/install/firefox/firefox.desktop $HOME/Desktop/
+fi
+
 ARCH=$(arch | sed 's/aarch64/arm64/g' | sed 's/x86_64/amd64/g')
 
 set_desktop_icon() {
@@ -8,15 +13,11 @@ set_desktop_icon() {
 }
 
 echo "Install Firefox"
-if [[ "${DISTRO}" == @(centos|oracle8|rockylinux9|rockylinux8|oracle9|almalinux9|almalinux8|fedora37) ]]; then
-  if [[ "${DISTRO}" == @(oracle8|rockylinux9|rockylinux8|oracle9|almalinux9|almalinux8|fedora37) ]]; then
-    dnf install -y firefox p11-kit
-  else
-    yum install -y firefox p11-kit
-  fi
+if [[ "${DISTRO}" == @(oracle8|rockylinux9|rockylinux8|oracle9|rhel9|almalinux9|almalinux8|fedora42|fedora43) ]]; then
+  dnf install -y firefox p11-kit
 elif [ "${DISTRO}" == "opensuse" ]; then
   zypper install -yn p11-kit-tools MozillaFirefox
-elif grep -q Jammy /etc/os-release; then
+elif grep -q Jammy /etc/os-release || grep -q Noble /etc/os-release; then
   if [ ! -f '/etc/apt/preferences.d/mozilla-firefox' ]; then
     add-apt-repository -y ppa:mozillateam/ppa
     echo '
@@ -26,21 +27,35 @@ Pin-Priority: 1001
 ' > /etc/apt/preferences.d/mozilla-firefox
   fi
   apt-get install -y firefox p11-kit-modules
-elif grep -q "ID=debian" /etc/os-release || grep -q "ID=kali" /etc/os-release || grep -q "ID=parrot" /etc/os-release; then
-  echo \
-    "deb http://deb.debian.org/debian/ unstable main contrib non-free" >> \
-    /etc/apt/sources.list
-cat > /etc/apt/preferences.d/99pin-unstable <<EOF
-Package: *
-Pin: release a=stable
-Pin-Priority: 900
-
-Package: *
-Pin: release a=unstable
-Pin-Priority: 10
-EOF
+elif grep -q "ID=kali" /etc/os-release; then
   apt-get update
-  apt-get install -y -t unstable firefox p11-kit-modules
+  apt-get install -y firefox-esr p11-kit-modules
+  rm -f $HOME/Desktop/firefox.desktop
+  cp \
+    /usr/share/applications/firefox-esr.desktop \
+    $HOME/Desktop/
+  chmod +x $HOME/Desktop/firefox-esr.desktop
+elif grep -q "ID=debian" /etc/os-release || grep -q "ID=parrot" /etc/os-release; then
+  if [ "${ARCH}" == "amd64" ]; then
+    install -d -m 0755 /etc/apt/keyrings
+    wget -q https://packages.mozilla.org/apt/repo-signing-key.gpg -O- > /etc/apt/keyrings/packages.mozilla.org.asc
+    echo "deb [signed-by=/etc/apt/keyrings/packages.mozilla.org.asc] https://packages.mozilla.org/apt mozilla main" > /etc/apt/sources.list.d/mozilla.list
+echo '
+Package: *
+Pin: origin packages.mozilla.org
+Pin-Priority: 1000
+' > /etc/apt/preferences.d/mozilla
+    apt-get update
+    apt-get install -y firefox p11-kit-modules
+  else
+    apt-get update
+    apt-get install -y firefox-esr p11-kit-modules
+    rm -f $HOME/Desktop/firefox.desktop
+    cp \
+      /usr/share/applications/firefox-esr.desktop \
+      $HOME/Desktop/
+    chmod +x $HOME/Desktop/firefox-esr.desktop
+  fi
 else
   apt-mark unhold firefox || :
   apt-get remove firefox
@@ -48,36 +63,64 @@ else
   apt-get install -y firefox p11-kit-modules
 fi
 
-if [[ "${DISTRO}" == @(centos|oracle8|rockylinux9|rockylinux8|oracle9|almalinux9|almalinux8|fedora37) ]]; then
-  if [[ "${DISTRO}" == @(oracle8|rockylinux9|rockylinux8|oracle9|almalinux9|almalinux8|fedora37) ]]; then
+# Add Langpacks
+FIREFOX_VERSION=$(curl -sI https://download.mozilla.org/?product=firefox-latest | awk -F '(releases/|/win32)' '/Location/ {print $2}')
+RELEASE_URL="https://releases.mozilla.org/pub/firefox/releases/${FIREFOX_VERSION}/win64/xpi/"
+LANGS=$(curl -Ls ${RELEASE_URL} | awk -F '(xpi">|</a>)' '/href.*xpi/ {print $2}' | tr '\n' ' ')
+EXTENSION_DIR=/usr/lib/firefox-addons/distribution/extensions/
+mkdir -p ${EXTENSION_DIR}
+for LANG in ${LANGS}; do
+  LANGCODE=$(echo ${LANG} | sed 's/\.xpi//g')
+  echo "Downloading ${LANG} Language pack"
+  curl -o \
+    ${EXTENSION_DIR}langpack-${LANGCODE}@firefox.mozilla.org.xpi -Ls \
+    ${RELEASE_URL}${LANG}
+done
+
+# Cleanup and install flash if supported
+if [[ "${DISTRO}" == @(oracle8|rockylinux9|rockylinux8|oracle9|rhel9|almalinux9|almalinux8|fedora42|fedora43) ]]; then
+  if [ -z ${SKIP_CLEAN+x} ]; then
     dnf clean all
-  else
-    yum clean all
   fi
 elif [ "${DISTRO}" == "opensuse" ]; then
-  zypper clean --all
+  if [ -z ${SKIP_CLEAN+x} ]; then
+    zypper clean --all
+  fi
 else
   if [ "$ARCH" == "arm64" ] && [ "$(lsb_release -cs)" == "focal" ] ; then
     echo "Firefox flash player not supported on arm64 Ubuntu Focal Skipping"
   elif grep -q "ID=debian" /etc/os-release || grep -q "ID=kali" /etc/os-release || grep -q "ID=parrot" /etc/os-release; then
     echo "Firefox flash player not supported on Debian"
-  elif ! grep -q Jammy /etc/os-release; then
+  elif grep -q Focal /etc/os-release; then
     # Plugin to support running flash videos for sites like vimeo
     apt-get update
     apt-get install -y browser-plugin-freshplayer-pepperflash
     apt-mark hold firefox
-    apt-get clean -y
+    if [ -z ${SKIP_CLEAN+x} ]; then
+      apt-get autoclean
+      rm -rf \
+        /var/lib/apt/lists/* \
+        /var/tmp/*
+    fi
   fi
 fi
 
-if [[ "${DISTRO}" != @(centos|oracle8|rockylinux9|rockylinux8|oracle9|almalinux9|almalinux8|opensuse|fedora37) ]]; then
+if [[ "${DISTRO}" != @(oracle8|rockylinux9|rockylinux8|oracle9|rhel9|almalinux9|almalinux8|opensuse|fedora42|fedora43) ]]; then
   # Update firefox to utilize the system certificate store instead of the one that ships with firefox
-  rm -f /usr/lib/firefox/libnssckbi.so
-  ln /usr/lib/$(arch)-linux-gnu/pkcs11/p11-kit-trust.so /usr/lib/firefox/libnssckbi.so
+  if grep -q "ID=debian" /etc/os-release || grep -q "ID=kali" /etc/os-release || grep -q "ID=parrot" /etc/os-release && [ "${ARCH}" == "arm64" ]; then
+    rm -f /usr/lib/firefox-esr/libnssckbi.so
+    ln /usr/lib/$(arch)-linux-gnu/pkcs11/p11-kit-trust.so /usr/lib/firefox-esr/libnssckbi.so
+  elif grep -q "ID=kali" /etc/os-release  && [ "${ARCH}" == "amd64" ]; then
+    rm -f /usr/lib/firefox-esr/libnssckbi.so
+    ln /usr/lib/$(arch)-linux-gnu/pkcs11/p11-kit-trust.so /usr/lib/firefox-esr/libnssckbi.so
+  else
+    rm -f /usr/lib/firefox/libnssckbi.so
+    ln /usr/lib/$(arch)-linux-gnu/pkcs11/p11-kit-trust.so /usr/lib/firefox/libnssckbi.so
+  fi
 fi
 
-if [[ "${DISTRO}" == @(centos|oracle8|rockylinux9|rockylinux8|oracle9|almalinux9|almalinux8|fedora37) ]]; then
-  if [ "${DISTRO}" == "fedora37" ]; then
+if [[ "${DISTRO}" == @(oracle8|rockylinux9|rockylinux8|oracle9|rhel9|almalinux9|almalinux8|fedora42|fedora43) ]]; then
+  if [[ "${DISTRO}" == @(fedora42|fedora43) ]]; then
     preferences_file=/usr/lib64/firefox/browser/defaults/preferences/firefox-redhat-default-prefs.js
   else
     preferences_file=/usr/lib64/firefox/browser/defaults/preferences/all-redhat.js
@@ -85,10 +128,20 @@ if [[ "${DISTRO}" == @(centos|oracle8|rockylinux9|rockylinux8|oracle9|almalinux9
   sed -i -e '/homepage/d' "$preferences_file"
 elif [ "${DISTRO}" == "opensuse" ]; then
   preferences_file=/usr/lib64/firefox/browser/defaults/preferences/firefox.js
+elif grep -q "ID=kali" /etc/os-release; then
+  preferences_file=/usr/lib/firefox-esr/defaults/pref/firefox.js
+elif grep -q "ID=debian" /etc/os-release || grep -q "ID=parrot" /etc/os-release; then
+  if [ "${ARCH}" == "amd64" ]; then
+    preferences_file=/usr/lib/firefox/defaults/pref/firefox.js
+  else
+    preferences_file=/usr/lib/firefox-esr/defaults/pref/firefox.js
+  fi
 else
   preferences_file=/usr/lib/firefox/browser/defaults/preferences/firefox.js
 fi
-# Disabling default first run URL
+
+# Disabling default first run URL for Debian based images
+if [[ "${DISTRO}" != @(oracle8|rockylinux9|rockylinux8|oracle9|rhel9|almalinux9|almalinux8|opensuse|fedora42|fedora43) ]]; then
 cat >"$preferences_file" <<EOF
 pref("datareporting.policy.firstRunURL", "");
 pref("datareporting.policy.dataSubmissionEnabled", false);
@@ -97,53 +150,115 @@ pref("datareporting.healthreport.uploadEnabled", false);
 pref("trailhead.firstrun.branches", "nofirstrun-empty");
 pref("browser.aboutwelcome.enabled", false);
 EOF
+fi
 
-if [[ "${DISTRO}" == @(centos|oracle8|rockylinux9|rockylinux8|oracle9|almalinux9|almalinux8|opensuse|fedora37) ]]; then
+# Firefox 147+ introduced XDG base dir support, so profile paths will vary and need to be handled appropriately
+FIREFOX_VERSION=$(firefox --version | awk '{print $3}')
+FIREFOX_MAJOR=$(echo "$FIREFOX_VERSION" | cut -d. -f1)
+if [ "${FIREFOX_MAJOR:-0}" -ge 147 ]; then
+  FIREFOX_PROFILE_BASE="$HOME/.config/mozilla/firefox"
+else
+  FIREFOX_PROFILE_BASE="$HOME/.mozilla/firefox"
+fi
+FIREFOX_PROFILE_PATH="$FIREFOX_PROFILE_BASE/kasm"
+FIREFOX_PROFILES_INI="$FIREFOX_PROFILE_BASE/profiles.ini"
+
+if [[ "${DISTRO}" == @(oracle8|rockylinux9|rockylinux8|oracle9|rhel9|almalinux9|almalinux8|opensuse|fedora42|fedora43) ]]; then
   # Creating a default profile
-  firefox -headless -CreateProfile "kasm $HOME/.mozilla/firefox/kasm"
+  chown -R root:root $HOME
+  firefox -headless -CreateProfile "kasm $FIREFOX_PROFILE_PATH"
   # Generate a certdb to be detected on squid start
+  if [ "${FIREFOX_MAJOR:-0}" -ge 147 ]; then
+    ROOT_CERTDB_BASE="/root/.config/mozilla"
+  else
+    ROOT_CERTDB_BASE="/root/.mozilla"
+  fi
   HOME=/root firefox --headless &
-  mkdir -p /root/.mozilla
-  CERTDB=$(find  /root/.mozilla* -name "cert9.db")
+  mkdir -p "$ROOT_CERTDB_BASE"
+  CERTDB=$(find "$ROOT_CERTDB_BASE" -name "cert9.db")
   while [ -z "${CERTDB}" ] ; do
     sleep 1
     echo "waiting for certdb"
-    CERTDB=$(find  /root/.mozilla* -name "cert9.db")
+    CERTDB=$(find "$ROOT_CERTDB_BASE" -name "cert9.db")
   done
   sleep 2
   kill $(pgrep firefox)
   CERTDIR=$(dirname ${CERTDB})
-  mv ${CERTDB} $HOME/.mozilla/firefox/kasm/
-  rm -Rf /root/.mozilla
+  mv ${CERTDB} $FIREFOX_PROFILE_PATH/
+  rm -Rf "$ROOT_CERTDB_BASE"
 else
   # Creating Default Profile
-  firefox -headless -CreateProfile "kasm $HOME/.mozilla/firefox/kasm"
+  chown -R 0:0 $HOME
+  firefox -headless -CreateProfile "kasm $FIREFOX_PROFILE_PATH"
 fi
 
-if [[ "${DISTRO}" == @(centos|oracle8|rockylinux9|rockylinux8|oracle9|almalinux9|almalinux8|opensuse|fedora37) ]]; then
+# Silence Firefox security nag "Some of Firefox's features may offer less protection on your current operating system".
+mkdir -p "$FIREFOX_PROFILE_PATH"
+echo 'user_pref("security.sandbox.warn_unprivileged_namespaces", false);' > "$FIREFOX_PROFILE_PATH/user.js"
+chown 1000:1000 "$FIREFOX_PROFILE_PATH/user.js"
+
+# configure smartcard support
+# note: some firefox versions don't read from the global pkcs11.txt when creating profiles
+if [[ ${KASM_SVC_SMARTCARD:-1} == 1 ]] && [ -f "$HOME/.pki/nssdb/pkcs11.txt" ]; then
+    cp "$HOME/.pki/nssdb/pkcs11.txt" "$FIREFOX_PROFILE_PATH/pkcs11.txt"
+    chown 1000:1000 "$FIREFOX_PROFILE_PATH/pkcs11.txt"
+fi
+
+if [[ "${DISTRO}" == @(oracle8|rockylinux9|rockylinux8|oracle9|rhel9|almalinux9|almalinux8|opensuse|fedora42|fedora43) ]]; then
   set_desktop_icon
 fi
 
 # Starting with version 67, Firefox creates a unique profile mapping per installation which is hash generated
 #   based off the installation path. Because that path will be static for our deployments we can assume the hash
 #   and thus assign our profile to the default for the installation
-
-if [[ "${DISTRO}" != @(centos|oracle8|rockylinux9|rockylinux8|oracle9|almalinux9|almalinux8|opensuse|fedora37) ]]; then
-cat >>$HOME/.mozilla/firefox/profiles.ini <<EOL
+if grep -q "ID=kali" /etc/os-release; then
+cat >>$FIREFOX_PROFILES_INI <<EOL
+[Install3B6073811A6ABF12]
+Default=kasm
+Locked=1
+EOL
+elif grep -q "ID=debian" /etc/os-release || grep -q "ID=parrot" /etc/os-release; then
+  if [ "${ARCH}" != "amd64" ]; then
+    cat >>$FIREFOX_PROFILES_INI <<EOL
+[Install3B6073811A6ABF12]
+Default=kasm
+Locked=1
+EOL
+  else
+    cat >>$FIREFOX_PROFILES_INI <<EOL
+  [Install4F96D1932A9F858E]
+  Default=kasm
+  Locked=1
+EOL
+  fi
+elif [[ "${DISTRO}" != @(oracle8|rockylinux9|rockylinux8|oracle9|rhel9|almalinux9|almalinux8|opensuse|fedora42|fedora43) ]]; then
+cat >>$FIREFOX_PROFILES_INI <<EOL
 [Install4F96D1932A9F858E]
 Default=kasm
 Locked=1
 EOL
-elif [[ "${DISTRO}" == @(centos|oracle8|rockylinux9|rockylinux8|oracle9|almalinux9|almalinux8|opensuse|fedora37) ]]; then
-cat >>$HOME/.mozilla/firefox/profiles.ini <<EOL
+elif [[ "${DISTRO}" == @(oracle8|rockylinux9|rockylinux8|oracle9|rhel9|almalinux9|almalinux8|opensuse|fedora42|fedora43) ]]; then
+cat >>$FIREFOX_PROFILES_INI <<EOL
 [Install11457493C5A56847]
 Default=kasm
 Locked=1
 EOL
 fi
 
-chown -R 1000:1000 $HOME/.mozilla
-cp /usr/share/applications/firefox.desktop $HOME/Desktop/firefox.desktop
-chown 1000:1000 $HOME/Desktop/firefox.desktop
-chmod +x $HOME/Desktop/firefox.desktop
+# Desktop Icon FIxes
+if [[ "${DISTRO}" == @(rockylinux9|oracle9|rhel9|almalinux9|fedora42|fedora43) ]]; then
+  sed -i 's#Icon=/usr/lib/firefox#Icon=/usr/lib64/firefox#g' $HOME/Desktop/firefox.desktop
+fi
 
+# Cleanup for app layer
+chown -R 1000:0 $HOME
+find /usr/share/ -name "icon-theme.cache" -exec rm -f {} \;
+if [ -f $HOME/Desktop/firefox.desktop ]; then
+  chmod +x $HOME/Desktop/firefox.desktop
+fi
+if [ -d "$HOME/.mozilla" ]; then
+  chown -R 1000:1000 "$HOME/.mozilla"
+fi
+if [ -d "$HOME/.config/mozilla" ]; then
+  chown -R 1000:1000 "$HOME/.config/mozilla"
+fi
