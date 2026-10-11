@@ -6,13 +6,17 @@ apt-get install -y xz-utils curl
 TOR_HOME=$HOME/tor-browser/
 mkdir -p $TOR_HOME
 if [ "$(arch)" == "aarch64" ]; then
-  SF_VERSION=$(curl -sI https://sourceforge.net/projects/tor-browser-ports/files/latest/download | awk -F'(ports/|/tor)' '/location/ {print $3}')
+  SF_VERSION=$(curl -fsSI https://sourceforge.net/projects/tor-browser-ports/files/latest/download | awk -F'(ports/|/tor)' '/location/ {print $3}')
   FULL_TOR_URL="https://downloads.sourceforge.net/project/tor-browser-ports/${SF_VERSION}/tor-browser-linux-arm64-${SF_VERSION}_ALL.tar.xz"
 else
-  TOR_URL=$(curl -q https://www.torproject.org/download/ | grep downloadLink | grep linux | sed 's/.*href="//g'  | cut -d '"' -f1 | head -1)
-  FULL_TOR_URL="https://www.torproject.org/${TOR_URL}"
+  # The public download page is presentation HTML and changes regularly.
+  # Use Tor's official machine-readable release manifest instead.
+  TOR_MANIFEST="https://aus1.torproject.org/torbrowser/update_3/release/downloads.json"
+  FULL_TOR_URL=$(curl -fsSL "$TOR_MANIFEST" | awk -F'"' '/"linux-x86_64"/,/}/ {if ($2 == "binary") {print $4; exit}}')
 fi
-wget --quiet "${FULL_TOR_URL}" -O /tmp/torbrowser.tar.xz
+[ -n "$FULL_TOR_URL" ]
+wget --quiet --show-progress "$FULL_TOR_URL" -O /tmp/torbrowser.tar.xz
+xz -t /tmp/torbrowser.tar.xz
 tar -xJf /tmp/torbrowser.tar.xz -C $TOR_HOME
 rm /tmp/torbrowser.tar.xz
 
