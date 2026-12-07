@@ -55,3 +55,7 @@ The Workspace still needs the required network capability and `/dev/net/tun`
 configuration for VPN operation. Configure Surfshark credentials through the
 Kasm Workspace's secure runtime configuration; do not put credentials in this
 repository or image layers.
+
+## Terminal custom workspace
+
+Build with `docker build -t terminal-custom:beta -f docker-custom-terminal .`. This Kasm terminal image includes Hermes Agent and OpenAI Codex CLI in `/home/kasm-user/.local/bin` and exposes them on `PATH`. It intentionally adds no desktop launchers; run `hermes` or `codex` from a terminal. API/OAuth credentials are supplied at runtime and are not baked into the image.
