@@ -1,73 +1,58 @@
 # kasm_custom_resources
 
-## Dependencies
+Custom Kasm Workspaces image for Kali Rolling, based on the Kasm 1.19 core image.
 
-- KASM Workspaces
-- Docker
-- Docker Compose (included in the last versions of Docker)
-
-This is supposed to work in KASM Workspaces, so it is not a common docker image. For more information about how it works: [KASM Workspaces | Building Custom Images](https://www.kasmweb.com/docs/latest/how_to/building_images.html)
-
-## Dockerfile:
-- `docker-custom-kali`
-
-## How to build this Kali custom image (this is a very long step) :
+## Build
 
 ```bash
-git clone https://github.com/stanfrbd/kasm_custom_resources
-cd kasm_custom_resources
-docker build --network="kasm_default_network" -t kali-custom:beta -f docker-custom-kali .
+docker build -t kali-custom:1.19.0-beta -f docker-custom-kali .
 ```
 
-* This image is ~ 16 GB
+The image built from this revision is approximately 13.72 GB. It is based on
+`kasmweb/core-kali-rolling:1.19.0-rolling-daily`, matching the Kasm Workspaces
+1.19 deployment. Keep the explicit tag in the Kasm Workspace configuration;
+Kasm does not implicitly select `latest`.
 
-### This KASM docker image is based on:
+## Included
 
-* `kasmweb/core-kali-rolling:1.13.0`
+- Burp Suite (the only Kali security tool bundle retained)
+- Firefox, Chromium, Tor Browser and Tor service
+- Telegram Desktop and Discord
+- Surfshark OpenVPN profiles and OpenVPN client
+- Hermes Agent and OpenAI Codex CLI, each with a desktop shortcut that opens a terminal
 
-### It contains:
-* `kali-tools-top10`
-* `autopsy`
-* `cutycapt`
-* `dirbuster`
-* `faraday`
-* `fern-wifi-cracker`
-* `guymager`
-* `hydra-gtk`
-* `legion`
-* `ophcrack`
-* `ophcrack-cli`
-* `sqlitebrowser`
-* `kali-themes-purple`
-* `kali-tools-identify`
-* `kali-tools-protect`
-* `kali-tools-detect`
-* `kali-tools-respond`
-* `kali-tools-recover`
-* `Burp Suite`
-* `Chromium`
-* `Tor Browser`
-* `VS Code`
-* `Telegram Desktop`
-* `RemoteBox`
-* `Surfshark VPN` (autoconnects at startup following the next config)
+The Kali `kali-tools-top10` and extra Kali packages (Autopsy, Cutycapt,
+DirBuster, Faraday, Guymager, Legion, Ophcrack and SQLiteBrowser) are no longer
+installed. Visual Studio Code, Claude Code and LibreOffice have also been removed.
 
-### Add this line in **Docker Run Config Override (JSON)** section
-```json
-{"cap_add":["NET_ADMIN"],"devices":["dev/net/tun","/dev/net/tun"]}
-```
+ArtCraft's WordCraft and GridCraft are not installed yet. Their current standalone Linux
+AppImages total about 216 MB to download (WordCraft 0.20.1: 155.6 MB; GridCraft 0.20.0:
+60.1 MB), versus at least 336 MB of LibreOffice files in the prior image, before counting
+dependencies. The upstream projects still label WordCraft “in development” and GridCraft
+“alpha”; test them on copies of important DOCX/XLSX files before using them as replacements.
 
-## Add Surfshark VPN user / password in KASM
+## Agent credentials and first use
 
-### Add these lines in **Docker Exec Config (JSON)** section
+Do not bake API keys or OAuth credentials into the Docker image. In Kasm Admin,
+edit the Kali Workspace and set this in **Docker Run Config Override (JSON)**:
 
 ```json
 {
-    "first_launch": {
-        "cmd": "bash -c 'sudo echo <MANUAL_SURFSHARK_USERNAME> > vpn-auth.txt && sudo echo <MANUAL_SURFSHARK_PASSWORD> >> vpn-auth.txt && sudo openvpn --config /etc/openvpn/ovpn_configs/<YOUR_SURFSHARK_CONFIG>.ovpn --auth-user-pass vpn-auth.txt --mute-replay-warnings'"
-    }
+  "environment": {
+    "DEEPSEEK_API_KEY": "<your DeepSeek API key>"
+  }
 }
 ```
 
-* You can find `<MANUAL_SURFSHARK_USERNAME>` and `<MANUAL_SURFSHARK_PASSWORD>` on the Surfshark VPN website (manual config section).
-* You can find `<YOUR_SURFSHARK_CONFIG>.ovpn` in `/etc/openvpn/ovpn_configs/` and on the Surfshark VPN website (manual config section).
+Keep the real key out of Git and restrict access to Workspace administration.
+DeepSeek is preselected in Hermes; launch **Hermes Agent** from its desktop
+shortcut and choose a model with `hermes model` if needed. Codex requires its
+own sign-in on first use. Use Kasm persistent profiles/storage mapping if agent
+settings, sessions or authentication must survive between sessions.
+
+## Surfshark
+
+The Workspace still needs the required network capability and `/dev/net/tun`
+configuration for VPN operation. Configure Surfshark credentials through the
+Kasm Workspace's secure runtime configuration; do not put credentials in this
+repository or image layers.

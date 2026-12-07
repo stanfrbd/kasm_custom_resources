@@ -1,4 +1,4 @@
-FROM kasmweb/core-kali-rolling:1.17.0-rolling-daily
+FROM kasmweb/core-kali-rolling:1.19.0-rolling-daily
 USER root
 
 ENV HOME=/home/kasm-default-profile
@@ -19,9 +19,7 @@ RUN apt-get update \
     && echo 'kasm-user ALL=(ALL) NOPASSWD: ALL' >> /etc/sudoers \
     && rm -rf /var/lib/apt/list/*
 
-### Install Kali
-COPY ./src/install/kali $INST_SCRIPTS/kali/
-RUN bash $INST_SCRIPTS/kali/install_kali.sh  && rm -rf $INST_SCRIPTS/kali/
+### Kali tool bundles removed; Burp Suite is installed explicitly below.
 
 ### Install Tools
 COPY ./src/install/tools $INST_SCRIPTS/tools/
@@ -39,9 +37,6 @@ RUN bash $INST_SCRIPTS/firefox/install_firefox.sh  && rm -rf $INST_SCRIPTS/firef
 COPY ./src/install/chromium $INST_SCRIPTS/chromium/
 RUN bash $INST_SCRIPTS/chromium/install_chromium.sh && rm -rf $INST_SCRIPTS/chromium/
 
-### Install Visual Studio Code
-COPY ./src/install/vs_code $INST_SCRIPTS/vs_code/
-RUN bash $INST_SCRIPTS/vs_code/install_vs_code.sh  && rm -rf $INST_SCRIPTS/vs_code/
 
 ### Install Telegram
 COPY ./src/install/telegram $INST_SCRIPTS/telegram/
@@ -64,10 +59,28 @@ RUN bash $INST_SCRIPTS/surfshark/install_surfshark.sh  && rm -rf $INST_SCRIPTS/s
 #RUN bash $INST_SCRIPTS/remotebox/install_remotebox.sh  && rm -rf $INST_SCRIPTS/remotebox/
 
 ### Install Burpsuite
-RUN apt-get install -y burpsuite
+RUN apt-get update && apt-get install -y --no-install-recommends burpsuite && rm -rf /var/lib/apt/lists/*
 
-### Install pip
-RUN apt-get install -y python3-pip 
+### Install Hermes Agent and Codex CLI into the Kasm user home
+RUN install -d -o 1000 -g 0 /home/kasm-user/.local \
+    && runuser -u kasm-user -- env HOME=/home/kasm-user bash -lc 'curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash -s -- --non-interactive --skip-browser' \
+    && runuser -u kasm-user -- env HOME=/home/kasm-user bash -lc 'curl -fsSL https://chatgpt.com/codex/install.sh | sh'
+
+# Preselect DeepSeek; the API key is injected at Kasm runtime, never baked into the image
+RUN runuser -u kasm-user -- env HOME=/home/kasm-user HERMES_HOME=/home/kasm-user/.hermes /home/kasm-user/.local/bin/hermes config set model.provider deepseek
+
+# Terminal launchers on the Kasm user desktop
+RUN mkdir -p /home/kasm-user/Desktop \
+    && printf '%s\n' '#!/bin/bash' '"$HOME/.local/bin/hermes"' 'echo' 'read -r -p "Hermes terminé. Entrée pour fermer... "' > /usr/local/bin/launch-hermes \
+    && printf '%s\n' '#!/bin/bash' '"$HOME/.local/bin/codex"' 'echo' 'read -r -p "Codex terminé. Entrée pour fermer... "' > /usr/local/bin/launch-codex \
+    && chmod 0755 /usr/local/bin/launch-hermes /usr/local/bin/launch-codex \
+    && printf '%s\n' '[Desktop Entry]' 'Version=1.0' 'Type=Application' 'Name=Hermes Agent' 'Comment=Lancer Hermes Agent dans un terminal' 'Exec=xfce4-terminal --disable-server --command=/usr/local/bin/launch-hermes' 'Icon=utilities-terminal' 'Terminal=false' 'Categories=Development;' > /home/kasm-user/Desktop/hermes-agent.desktop \
+    && printf '%s\n' '[Desktop Entry]' 'Version=1.0' 'Type=Application' 'Name=OpenAI Codex' 'Comment=Lancer Codex dans un terminal' 'Exec=xfce4-terminal --disable-server --command=/usr/local/bin/launch-codex' 'Icon=utilities-terminal' 'Terminal=false' 'Categories=Development;' > /home/kasm-user/Desktop/codex.desktop \
+    && chmod 0755 /home/kasm-user/Desktop/hermes-agent.desktop /home/kasm-user/Desktop/codex.desktop \
+    && chown -R 1000:0 /home/kasm-user/Desktop
+
+# Install pip
+RUN apt-get update && apt-get install -y --no-install-recommends python3-pip && rm -rf /var/lib/apt/lists/*
 
 ### Install tor - service
 RUN apt-get update && apt-get install -y tor
@@ -90,8 +103,6 @@ then \n\
 fi \n\
 zsh" >> $HOME/.bashrc && chown 1000:1000  $HOME/.bashrc
 
-# Install Claude Code
-RUN curl -fsSL https://claude.ai/install.sh | bash
 
 ## Cleaning
 RUN apt-get autoremove -y && apt-get autoclean -y
@@ -114,3 +125,7 @@ RUN mkdir /home/kasm-user/.config/
 RUN mkdir /home/kasm-user/.config/xfce4/
 RUN mkdir /home/kasm-user/.config/xfce4/terminal/
 RUN wget --no-check-certificate https://raw.githubusercontent.com/stanfrbd/dotfiles/main/terminalrc -O "/home/kasm-user/.config/xfce4/terminal/terminalrc"
+
+# Let Kasm copy the default profile (Tor Browser, desktop launchers and shell config) on first startup.
+RUN sed -i '1i export PATH="$HOME/.local/bin:$PATH"' /home/kasm-default-profile/.bashrc \
+    && rm -f /home/kasm-user/.bashrc
