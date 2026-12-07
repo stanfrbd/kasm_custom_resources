@@ -74,8 +74,8 @@ RUN mkdir -p /home/kasm-user/Desktop \
     && printf '%s\n' '#!/bin/bash' '"$HOME/.local/bin/hermes"' 'echo' 'read -r -p "Hermes terminé. Entrée pour fermer... "' > /usr/local/bin/launch-hermes \
     && printf '%s\n' '#!/bin/bash' '"$HOME/.local/bin/codex"' 'echo' 'read -r -p "Codex terminé. Entrée pour fermer... "' > /usr/local/bin/launch-codex \
     && chmod 0755 /usr/local/bin/launch-hermes /usr/local/bin/launch-codex \
-    && printf '%s\n' '[Desktop Entry]' 'Version=1.0' 'Type=Application' 'Name=Hermes Agent' 'Comment=Lancer Hermes Agent dans un terminal' 'Exec=xfce4-terminal --disable-server --command=/usr/local/bin/launch-hermes' 'Icon=utilities-terminal' 'Terminal=false' 'Categories=Development;' > /home/kasm-user/Desktop/hermes-agent.desktop \
-    && printf '%s\n' '[Desktop Entry]' 'Version=1.0' 'Type=Application' 'Name=OpenAI Codex' 'Comment=Lancer Codex dans un terminal' 'Exec=xfce4-terminal --disable-server --command=/usr/local/bin/launch-codex' 'Icon=utilities-terminal' 'Terminal=false' 'Categories=Development;' > /home/kasm-user/Desktop/codex.desktop \
+    && printf '%s\n' '[Desktop Entry]' 'Version=1.0' 'Type=Application' 'Name=Hermes Agent' 'Comment=Lancer Hermes Agent dans un terminal' 'Exec=exo-open --launch TerminalEmulator -e /usr/local/bin/launch-hermes' 'Icon=utilities-terminal' 'Terminal=false' 'Categories=Development;' > /home/kasm-user/Desktop/hermes-agent.desktop \
+    && printf '%s\n' '[Desktop Entry]' 'Version=1.0' 'Type=Application' 'Name=OpenAI Codex' 'Comment=Lancer Codex dans un terminal' 'Exec=exo-open --launch TerminalEmulator -e /usr/local/bin/launch-codex' 'Icon=utilities-terminal' 'Terminal=false' 'Categories=Development;' > /home/kasm-user/Desktop/codex.desktop \
     && chmod 0755 /home/kasm-user/Desktop/hermes-agent.desktop /home/kasm-user/Desktop/codex.desktop \
     && chown -R 1000:0 /home/kasm-user/Desktop
 
