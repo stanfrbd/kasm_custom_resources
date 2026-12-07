@@ -45,8 +45,7 @@ edit the Kali Workspace and set this in **Docker Run Config Override (JSON)**:
 ```
 
 Keep the real key out of Git and restrict access to Workspace administration.
-DeepSeek is preselected in Hermes; launch **Hermes Agent** from its desktop
-shortcut and choose a model with `hermes model` if needed. Codex requires its
+Hermes launches with provider `deepseek` and model `deepseek-flash`; the launcher reapplies both settings at every start so a saved profile cannot silently select another provider/model. The API key remains runtime-only. Codex requires its
 own sign-in on first use. Use Kasm persistent profiles/storage mapping if agent
 settings, sessions or authentication must survive between sessions.
 

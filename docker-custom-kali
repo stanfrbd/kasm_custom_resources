@@ -67,7 +67,8 @@ RUN install -d -o 1000 -g 0 /home/kasm-user/.local \
     && runuser -u kasm-user -- env HOME=/home/kasm-user bash -lc 'curl -fsSL https://chatgpt.com/codex/install.sh | sh'
 
 # Preselect DeepSeek; the API key is injected at Kasm runtime, never baked into the image
-RUN runuser -u kasm-user -- env HOME=/home/kasm-user HERMES_HOME=/home/kasm-user/.hermes /home/kasm-user/.local/bin/hermes config set model.provider deepseek
+RUN runuser -u kasm-user -- env HOME=/home/kasm-user HERMES_HOME=/home/kasm-user/.hermes /home/kasm-user/.local/bin/hermes config set model.provider deepseek \
+    && runuser -u kasm-user -- env HOME=/home/kasm-user HERMES_HOME=/home/kasm-user/.hermes /home/kasm-user/.local/bin/hermes config set model.default deepseek-flash
 
 # Terminal launchers on the Kasm user desktop
 RUN mkdir -p /home/kasm-user/Desktop \
@@ -81,6 +82,7 @@ RUN mkdir -p /home/kasm-user/Desktop \
 
 # Compatibility for persisted profiles whose old launchers still call xfce4-terminal
 COPY --chmod=0755 kasm-xfce4-terminal-compat /usr/local/bin/xfce4-terminal
+COPY --chmod=0755 kasm-launch-hermes /usr/local/bin/launch-hermes
 
 # Install pip
 RUN apt-get update && apt-get install -y --no-install-recommends python3-pip && rm -rf /var/lib/apt/lists/*

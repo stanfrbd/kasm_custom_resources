@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -u
+hermes_bin="$HOME/.local/bin/hermes"
+"$hermes_bin" config set model.provider deepseek || exit $?
+"$hermes_bin" config set model.default deepseek-flash || exit $?
+"$hermes_bin"
+status=$?
+printf '\n'
+read -r -p "Hermes terminé. Entrée pour fermer... " || true
+exit "$status"
