@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+command_to_run=""
+extra_args=()
+while (($#)); do
+  case "$1" in
+    --disable-server) shift ;;
+    --command=*) command_to_run="${1#--command=}"; shift ;;
+    --command)
+      if (($# < 2)); then
+        echo "xfce4-terminal compatibility: --command requires a value" >&2
+        exit 2
+      fi
+      command_to_run="$2"
+      shift 2
+      ;;
+    *) extra_args+=("$1"); shift ;;
+  esac
+done
+if [[ -n "$command_to_run" ]]; then
+  exec /usr/bin/x-terminal-emulator -e "$command_to_run" "${extra_args[@]}"
+fi
+exec /usr/bin/x-terminal-emulator "${extra_args[@]}"
