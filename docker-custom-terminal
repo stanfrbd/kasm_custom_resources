@@ -1,4 +1,4 @@
-ARG BASE_TAG="1.16.0"
+ARG BASE_TAG="1.19.0-rolling-daily"
 ARG BASE_IMAGE="core-ubuntu-noble"
 FROM kasmweb/$BASE_IMAGE:$BASE_TAG
 USER root
@@ -66,3 +66,6 @@ RUN wget --no-check-certificate https://raw.githubusercontent.com/stanfrbd/dotfi
 RUN curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash -s -- --non-interactive --skip-browser \
     && curl -fsSL https://chatgpt.com/codex/install.sh | sh
 ENV PATH=/home/kasm-user/.local/bin:${PATH}
+
+# Keep Kasm first-start profile seeding enabled; the installers create these sentinels.
+RUN rm -f /home/kasm-user/.bashrc /home/kasm-user/.profile
